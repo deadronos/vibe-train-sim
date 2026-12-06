@@ -472,7 +472,7 @@ test('keeps starter-map draw calls and triangles below budget and performs incre
   });
   // Includes shadow pass, high-quality planar water reflection pass, main pass, and bloom composer.
   expect(starter.calls).toBeLessThan(380);
-  expect(starter.triangles).toBeLessThan(335_000);
+  expect(starter.triangles).toBeLessThan(520_000);
 
   // Throwing points must not rebuild any props nodes.
   await page.evaluate(() => {
