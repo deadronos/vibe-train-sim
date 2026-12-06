@@ -292,8 +292,8 @@ export class Hud {
       this.syncMaps();
     };
     $('btn-copy').onclick = saveCopy;
-    copyName.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter') return;
+    dlg.querySelector('form')!.addEventListener('submit', (e) => {
+      if (document.activeElement !== copyName) return;
       e.preventDefault();
       saveCopy();
     });
