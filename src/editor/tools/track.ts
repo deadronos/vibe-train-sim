@@ -22,9 +22,20 @@ export class TrackTool implements EditorTool {
     this.refreshPreview(ctx);
   }
 
+  private anchorValid(ctx: EditorContext, a: Anchor): boolean {
+    const net = ctx.host.net;
+    if (a.kind === 'node') return net.nodes.has(a.node);
+    if (a.kind === 'seg') return net.segs.has(a.seg);
+    return true;
+  }
+
   private refreshPreview(ctx: EditorContext) {
     if (!this.start || !ctx.cursor) {
       ctx.hideRibbon();
+      return;
+    }
+    if (!this.anchorValid(ctx, this.start)) {
+      this.cancel(ctx);
       return;
     }
     const { net, hf } = ctx.host;
@@ -42,6 +53,7 @@ export class TrackTool implements EditorTool {
     const { host } = ctx;
     const { net, hf } = host;
     const here = anchorAt(net, (x, z) => hf.baseAt(x, z), p, ctx.heightOffset);
+    if (this.start && !this.anchorValid(ctx, this.start)) this.start = null;
     if (!this.start) {
       this.start = here;
       ctx.setStatus('Click where the track should end');

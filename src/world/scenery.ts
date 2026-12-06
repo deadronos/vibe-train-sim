@@ -168,13 +168,13 @@ function generateCells(
         const x = (cx + ux) * gridStep - half;
         const z = (cz + uz) * gridStep - half;
         if (exclusions.length && isSceneryExcluded(x, z, exclusions)) continue;
-        const forest = fbm((x + hf.seed * 91) * 0.0042, (z - hf.seed * 53) * 0.0042, 3);
-        if (forest < 0.47) continue;
         const y = hf.height(x, z);
         if (y < WATER_LEVEL + 2.2) continue;
         const mx = Math.min(MASK_SIZE - 1, Math.max(0, Math.floor((x + half) / maskCell)));
         const mz = Math.min(MASK_SIZE - 1, Math.max(0, Math.floor((z + half) / maskCell)));
         if (mask[mz * MASK_SIZE + mx]) continue;
+        const forest = fbm((x + hf.seed * 91) * 0.0042, (z - hf.seed * 53) * 0.0042, 3);
+        if (forest < 0.47) continue;
         if (hf.normalY(x, z) < 0.86) continue;
         let acc = 0;
         let type: SceneryType = mix.types[0][0];
@@ -206,19 +206,12 @@ export function generateSceneryRegion(
   mask?: Uint8Array,
 ): PlacedItem[] {
   if (density <= 0) return [];
-  const step = GRID_CELLS / regions;
+  const cx0 = Math.floor((rx * GRID_CELLS) / regions);
+  const cz0 = Math.floor((rz * GRID_CELLS) / regions);
+  const cx1 = Math.floor(((rx + 1) * GRID_CELLS) / regions);
+  const cz1 = Math.floor(((rz + 1) * GRID_CELLS) / regions);
   const out: PlacedItem[] = [];
-  generateCells(
-    hf,
-    mask ?? buildTrackMask(net),
-    density,
-    exclusions,
-    rx * step,
-    rz * step,
-    (rx + 1) * step,
-    (rz + 1) * step,
-    out,
-  );
+  generateCells(hf, mask ?? buildTrackMask(net), density, exclusions, cx0, cz0, cx1, cz1, out);
   return out;
 }
 

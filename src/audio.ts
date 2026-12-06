@@ -501,10 +501,17 @@ export class SimAudio {
   /** Browsers only allow audio after a user gesture. */
   unlock() {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') {
+        void this.ctx.resume().catch(() => {});
+      }
       return;
     }
-    const ctx = new AudioContext();
+    let ctx: AudioContext;
+    try {
+      ctx = new AudioContext();
+    } catch {
+      return;
+    }
     this.ctx = ctx;
     this.master = ctx.createGain();
     this.masterFilter = ctx.createBiquadFilter();
@@ -529,8 +536,8 @@ export class SimAudio {
     this.apply(true);
     // Frames stop in a hidden tab, so the last levels would otherwise drone on.
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) void ctx.suspend();
-      else void ctx.resume();
+      if (document.hidden) void ctx.suspend().catch(() => {});
+      else void ctx.resume().catch(() => {});
     });
 
     // Diesel prime mover: warm soft-clipped dual oscillators + dynamic lowpass + filtered sine turbine purr.

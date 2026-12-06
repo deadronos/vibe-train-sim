@@ -40,7 +40,15 @@ export function walkBlock(net: Network, startNode: number, startSide: Side, t: T
   let end: { node: number; side: Side } | null = null;
   let deadEnd = false;
   const pick = (seg: number, node: number, side: Side) => pickSegment(net, t, seg, node, side);
-  const firstSeg = pick(-1, startNode, startSide);
+  let firstSeg: number | undefined;
+  if (t && t.ai && t.route.length) {
+    const attached = net.attached(startNode, startSide);
+    const planned = t.route.find(
+      (p) => attached.includes(p.seg) && net.entryDir(p.seg, startNode, startSide) === p.dir,
+    );
+    if (planned) firstSeg = planned.seg;
+  }
+  if (firstSeg === undefined) firstSeg = pick(-1, startNode, startSide);
   if (firstSeg === undefined) return { segs, dirs, nodes, crossings: [], end, deadEnd: true };
   walkTrack(
     net,
@@ -418,6 +426,11 @@ export function inDeadlock(net: Network, trains: Train[], state: InterlockState,
   }
   for (const cid of block.crossings) {
     const holder = state.crossingClaims.get(cid);
+    const other = trains.find((o) => o.id === holder);
+    if (other && other !== t && other.stuck > 15 && other.dwell <= 0 && t.id > other.id) return true;
+  }
+  for (const nid of block.nodes) {
+    const holder = state.nodeClaims.get(nid);
     const other = trains.find((o) => o.id === holder);
     if (other && other !== t && other.stuck > 15 && other.dwell <= 0 && t.id > other.id) return true;
   }

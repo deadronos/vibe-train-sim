@@ -1,6 +1,7 @@
 import type { Tool } from '../editor/editor';
 // HTML interface: mode lever, clock, train register, driver's desk and the editor's lever frame.
 import type { Game } from '../game';
+import { gameKey } from '../keyFilter';
 import type { MapEntry } from '../mapLibrary';
 import type { Quality, Rules, ScenerySetting, ShadowSetting } from '../persistence';
 import type { Duty } from '../rail/duty';
@@ -129,8 +130,13 @@ export class Hud {
     $('btn-import').onclick = () => file.click();
     file.onchange = async () => {
       const f = file.files?.[0];
-      if (f) g.importMap(await f.text());
-      file.value = '';
+      try {
+        if (f) g.importMap(await f.text());
+      } catch {
+        this.toast('Could not read that file', true);
+      } finally {
+        file.value = '';
+      }
     };
     const dlgNew = $<HTMLDialogElement>('dlg-new');
     $('btn-new').onclick = () => dlgNew.showModal();
@@ -148,7 +154,7 @@ export class Hud {
     window.addEventListener('keydown', (e) => {
       if (e.key !== '?') return;
       if (help.open) help.close();
-      else help.showModal();
+      else if (gameKey(e)) help.showModal();
     });
     this.bindSound();
     this.map = new OverviewMap(g, $('overview'));
@@ -280,11 +286,17 @@ export class Hud {
       this.syncMaps();
       dlg.showModal();
     };
-    $('btn-copy').onclick = () => {
-      const name = $<HTMLInputElement>('copy-name');
-      if (g.saveCopy(name.value)) name.value = '';
+    const copyName = $<HTMLInputElement>('copy-name');
+    const saveCopy = () => {
+      if (g.saveCopy(copyName.value)) copyName.value = '';
       this.syncMaps();
     };
+    $('btn-copy').onclick = saveCopy;
+    dlg.querySelector('form')!.addEventListener('submit', (e) => {
+      if (document.activeElement !== copyName) return;
+      e.preventDefault();
+      saveCopy();
+    });
   }
 
   /** Lists saved copies and backups. Loading needs no prompt, because the map it replaces becomes a backup. */
@@ -306,7 +318,7 @@ export class Hud {
       }
       for (const e of entries) {
         const li = document.createElement('li');
-        li.innerHTML = `<span class="name"></span><span class="when"></span><button data-act="load">Load</button>`;
+        li.innerHTML = `<span class="name"></span><span class="when"></span><button type="button" data-act="load">Load</button>`;
         li.querySelector('.name')!.textContent = e.name;
         li.querySelector('.when')!.textContent = dateText(e.savedAt);
         li.querySelector<HTMLButtonElement>('[data-act=load]')!.onclick = () => {
@@ -314,6 +326,7 @@ export class Hud {
           g.loadMap(e);
         };
         const del = document.createElement('button');
+        del.type = 'button';
         del.textContent = 'Delete';
         // Deleting can't be undone, so it takes a second click.
         del.onclick = () => {
@@ -353,7 +366,10 @@ export class Hud {
     });
     $('view').addEventListener('pointerdown', () => set(null));
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && document.body.matches('.menu-open, .trains-open')) set(null);
+      if (e.key === 'Escape' && document.body.matches('.menu-open, .trains-open')) {
+        set(null);
+        e.stopImmediatePropagation();
+      }
     });
     const topbar = $('topbar');
     const placeBelowTopbar = () => {
@@ -594,6 +610,7 @@ export class Hud {
     if (this.frameCounter % 15 === 0) $('fps').textContent = `${Math.round(g.fps)} fps`;
     this.map.update();
     if (this.frameCounter % 15 === 0) this.guide.update();
+    if (g.editing) return;
     const t = g.driven;
     this.setEmpty(!t);
     if (!t) return;

@@ -3,7 +3,7 @@ import type { Network, SignalType } from './rail/network';
 import type { TrainState } from './rail/sim';
 import type { Car, CarType } from './rail/vehicles';
 import type { Preset } from './world/heightfield';
-import { RES } from './world/heightfield';
+import { GRID_SIZE } from './world/heightfield';
 import type { PlacedItem, SceneryExclusion } from './world/scenery';
 import { SCENERY_TYPES } from './world/scenery';
 import type { Weather } from './world/weather';
@@ -88,8 +88,12 @@ function checkNet(raw: unknown) {
     for (const k of ['x', 'y', 'z', 'dx', 'dz']) num(o[k], `track point ${id} has a bad ${k}`);
     if (Math.hypot(o.dx as number, o.dz as number) < 1e-6) fail(`track point ${id} has no direction`);
     obj(o.sw, `track point ${id} has no switch list`);
+    for (const k of Object.keys(o.sw as object)) {
+      if (k !== '1' && k !== '-1') fail(`track point ${id} has a bad switch side`);
+    }
     obj(o.signals, `track point ${id} has no signal list`);
-    for (const s of Object.values(o.signals as object)) {
+    for (const [k, s] of Object.entries(o.signals as object)) {
+      if (k !== '1' && k !== '-1') fail(`track point ${id} has a bad signal side`);
       if (s !== undefined) {
         const so = obj(s, `track point ${id} has a bad signal`);
         bool(so.hold, `track point ${id} has a bad signal`);
@@ -121,17 +125,19 @@ function checkNet(raw: unknown) {
         fail(`track point ${String(o.id)} has a switch set to a missing piece`);
     }
   }
-  for (const id of [...nodeIds, ...segIds]) if (id >= nextId) fail('the track network has a bad next id');
   const stationIds = new Set<number>();
   for (const s of arr(net.stations, 'the list of stations is missing')) {
     const o = obj(s, 'a station is not an object');
     const id = int(o.id, 'a station has no id');
+    if (stationIds.has(id)) fail(`station ${id} appears twice`);
     stationIds.add(id);
     str(o.name, `station ${id} has no name`);
     if (!nodeIds.has(o.nodeId as number)) fail(`station ${id} points to a track point that does not exist`);
     side(o.platformSide, `station ${id} has a bad platform side`);
     if (num(o.length, `station ${id} has a bad length`) <= 0) fail(`station ${id} has a bad length`);
   }
+  for (const id of [...nodeIds, ...segIds, ...stationIds])
+    if (id >= nextId) fail('the track network has a bad next id');
   return stationIds;
 }
 
@@ -171,7 +177,7 @@ function check(d: Record<string, unknown>): SaveData {
   if (edits.length % 2) fail('the terrain edits are cut off');
   for (let i = 0; i < edits.length; i += 2) {
     const k = edits[i];
-    if (!Number.isInteger(k) || (k as number) < 0 || (k as number) >= RES * RES) fail('a terrain edit is out of range');
+    if (!Number.isInteger(k) || (k as number) < 0 || (k as number) >= GRID_SIZE) fail('a terrain edit is out of range');
     num(edits[i + 1], 'a terrain edit is not a number');
   }
   const stationIds = checkNet(d.net);

@@ -143,6 +143,10 @@ export class Editor implements EditorContext {
     });
     dom.addEventListener('pointermove', (e) => this.onMove(e));
     window.addEventListener('pointerup', (e) => this.onUp(e));
+    window.addEventListener('pointercancel', (e) => this.onCancel(e));
+    window.addEventListener('resize', () => {
+      this.canvasRect = null;
+    });
     dom.addEventListener(
       'wheel',
       () => {
@@ -153,9 +157,9 @@ export class Editor implements EditorContext {
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('keydown', (e) => {
       this.shift = e.shiftKey;
+      if (!this.host.editing) return;
       if (!gameKey(e)) return;
       this.keys.add(e.code);
-      if (!this.host.editing) return;
       if (e.code === 'Escape') this.cancel();
       if (e.code === 'BracketRight') this.nudgeHeight(2);
       if (e.code === 'BracketLeft') this.nudgeHeight(-2);
@@ -233,9 +237,10 @@ export class Editor implements EditorContext {
   }
 
   private projVec = new THREE.Vector3();
+  private canvasRect: DOMRect | null = null;
 
   project(x: number, y: number, z: number): { x: number; y: number; visible: boolean } {
-    const r = this.host.renderer.domElement.getBoundingClientRect();
+    const r = (this.canvasRect ??= this.host.renderer.domElement.getBoundingClientRect());
     this.projVec.set(x, y, z).project(this.host.camera);
     const visible = this.projVec.z >= -1 && this.projVec.z <= 1;
     return {
@@ -301,6 +306,8 @@ export class Editor implements EditorContext {
   }
 
   enter() {
+    this.keys.clear();
+    this.canvasRect = null;
     this.root.visible = true;
     const h = this.host;
     const cam = h.camera;
@@ -344,6 +351,7 @@ export class Editor implements EditorContext {
   }
 
   leave() {
+    this.keys.clear();
     this.transT = 1;
     this.root.visible = false;
     this.controls.enabled = false;
@@ -404,7 +412,7 @@ export class Editor implements EditorContext {
   }
 
   private onDown(e: PointerEvent) {
-    if (!this.host.editing || e.button !== 0) return;
+    if (!this.host.editing || !e.isPrimary || e.button !== 0) return;
     const p = this.pointer(e);
     if (!p) return;
     this.cursor = p;
@@ -432,7 +440,7 @@ export class Editor implements EditorContext {
   }
 
   private onMove(e: PointerEvent) {
-    if (!this.host.editing) return;
+    if (!this.host.editing || !e.isPrimary) return;
     const p = this.pointer(e);
     this.cursor = p;
     const active = this.tools[this.tool];
@@ -447,10 +455,16 @@ export class Editor implements EditorContext {
   }
 
   private onUp(e: PointerEvent) {
-    if (!this.host.editing) return;
+    if (!this.host.editing || !e.isPrimary || e.button !== 0) return;
     const active = this.tools[this.tool];
     if (!active.up) return;
     active.up(this, this.pointer(e), { x: e.clientX, y: e.clientY });
+  }
+
+  private onCancel(e: PointerEvent) {
+    if (!this.host.editing || !e.isPrimary) return;
+    this.tools[this.tool].leave?.(this);
+    this.hideBox();
   }
 
   /** Undoes an edit that left a point breaking the track rules, and says why. Otherwise commits it. */
@@ -519,6 +533,10 @@ export class Editor implements EditorContext {
       const panSpeed = 0.9 * this.controls.getDistance() * dt;
       const fwd = cam.getWorldDirection(this.scratchFwd);
       fwd.y = 0;
+      if (fwd.lengthSq() < 1e-6) {
+        fwd.set(0, 1, 0).applyQuaternion(cam.quaternion);
+        fwd.y = 0;
+      }
       fwd.normalize();
       const right = this.scratchRight.set(-fwd.z, 0, fwd.x);
       const move = this.scratchMove.set(0, 0, 0);

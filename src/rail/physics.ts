@@ -183,11 +183,17 @@ export function trainsTouch(net: Network, A: Train, B: Train) {
   const ha = behind(net, A, 0);
   const hb = behind(net, B, 0);
   if (Math.hypot(ha.x - hb.x, ha.z - hb.z) > A.length + B.length + 10) return false;
+  const bPts: number[] = [];
+  for (let db = 0; db <= B.length; db += 6) {
+    const b = behind(net, B, db);
+    bPts.push(b.x, b.y, b.z);
+  }
   for (let da = 0; da <= A.length; da += 6) {
     const a = behind(net, A, da);
-    for (let db = 0; db <= B.length; db += 6) {
-      const b = behind(net, B, db);
-      if (Math.hypot(a.x - b.x, a.z - b.z) < 3.2 && Math.abs(a.y - b.y) < 3.5) return true;
+    for (let i = 0; i < bPts.length; i += 3) {
+      const dx = a.x - bPts[i];
+      const dz = a.z - bPts[i + 2];
+      if (dx * dx + dz * dz < 10.24 && Math.abs(a.y - bPts[i + 1]) < 3.5) return true;
     }
   }
   return false;

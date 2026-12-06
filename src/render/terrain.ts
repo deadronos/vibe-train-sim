@@ -318,6 +318,7 @@ export class TerrainRenderer {
   private reflQ = new THREE.Vector4();
   private savedViewport = new THREE.Vector4();
   private savedScissor = new THREE.Vector4();
+  private hiddenWasVisible: boolean[] = [];
   private waterUniforms: {
     uTime: { value: number };
     uHeightMap: { value: THREE.DataTexture };
@@ -705,7 +706,11 @@ export class TerrainRenderer {
   }
 
   /** Renders planar water reflection using a mirrored camera clipped at WATER_LEVEL. */
-  renderReflection(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera) {
+  renderReflection(
+    renderer: THREE.WebGLRenderer,
+    camera: THREE.PerspectiveCamera,
+    hidden?: readonly (THREE.Object3D | null)[],
+  ) {
     if (!this.planarEnabled) {
       this.waterUniforms.uHasPlanar.value = 0;
       return;
@@ -782,16 +787,29 @@ export class TerrainRenderer {
       if (c.lod < 2) c.mesh.geometry = c.lods[2];
     }
     this.water.visible = false;
+    if (hidden) {
+      this.hiddenWasVisible.length = hidden.length;
+      for (let i = 0; i < hidden.length; i++) {
+        const o = hidden[i];
+        this.hiddenWasVisible[i] = !!o?.visible;
+        if (o) o.visible = false;
+      }
+    }
     renderer.xr.enabled = false;
     renderer.shadowMap.autoUpdate = false;
     try {
       renderer.setRenderTarget(rt);
       renderer.setScissorTest(false);
-      renderer.setViewport(0, 0, this.reflWidth, this.reflHeight);
       renderer.clear();
       renderer.render(this.scene, rc);
     } finally {
       this.water.visible = true;
+      if (hidden) {
+        for (let i = 0; i < hidden.length; i++) {
+          const o = hidden[i];
+          if (o) o.visible = this.hiddenWasVisible[i];
+        }
+      }
       for (let i = 0; i < this.chunks.length; i++) {
         const c = this.chunks[i];
         if (c.lod < 2) c.mesh.geometry = c.lods[c.lod];

@@ -73,9 +73,11 @@ export class Environment {
   /** Changes the shadow map resolution in place, or disables shadow casting when size is 0. */
   setShadowSize(size: number) {
     if (size <= 0) {
-      if (!this.sun.castShadow && !this.renderer.shadowMap.enabled) return;
+      if (!this.sun.castShadow && !this.renderer.shadowMap.enabled && !this.sun.shadow.map) return;
       this.sun.castShadow = false;
       this.renderer.shadowMap.enabled = false;
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
       this.renderer.shadowMap.needsUpdate = true;
       return;
     }
@@ -288,7 +290,7 @@ export class Environment {
     this.sun.intensity = sunI * (1 - toMoon) + 1.15 * moonDim * toMoon;
 
     // Shadow camera tracks the focus point, snapped to shadow texels to stop shimmer.
-    const snap = this.shadowTexelSnap * 4;
+    const snap = this.shadowTexelSnap > 0 ? this.shadowTexelSnap * 4 : 1;
     const fx = Math.round(focus.x / snap) * snap;
     const fz = Math.round(focus.z / snap) * snap;
     this.sun.target.position.set(fx, focus.y, fz);

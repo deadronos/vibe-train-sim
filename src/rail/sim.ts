@@ -186,10 +186,47 @@ export class Sim {
     for (const [id, p] of after) if (before.get(id) !== p) changed.add(id);
     for (const id of before.keys()) if (!after.has(id)) changed.add(id);
     const lost: Train[] = [];
+    const stationIds = new Set(this.net.stations.map((s) => s.id));
+    for (const t of this.trains) {
+      if (t.schedule.some((id) => !stationIds.has(id))) {
+        let removedBefore = 0;
+        const schedule: number[] = [];
+        const times: (number | null)[] = [];
+        const arrivals: (number | null)[] = [];
+        const turns: boolean[] = [];
+        for (let i = 0; i < t.schedule.length; i++) {
+          if (stationIds.has(t.schedule[i])) {
+            schedule.push(t.schedule[i]);
+            times.push(t.times[i] ?? null);
+            arrivals.push(t.arrivals[i] ?? null);
+            turns.push(t.turns[i] ?? false);
+          } else if (i < t.schedIdx) {
+            removedBefore++;
+          }
+        }
+        t.schedule = schedule;
+        t.times = times;
+        t.arrivals = arrivals;
+        t.turns = turns;
+        t.schedIdx = schedule.length ? Math.max(0, t.schedIdx - removedBefore) % schedule.length : 0;
+      }
+      if (t.targetStation !== null && !stationIds.has(t.targetStation)) {
+        t.targetStation = null;
+        if (t.ai) this.plan(t, false);
+        else t.route = [];
+      }
+    }
     if (!changed.size) return lost;
     for (const t of [...this.trains]) {
       if (t.trail.some((p) => changed.has(p.seg))) {
-        const keep = { speed: t.speed, dwell: t.dwell, stopRemain: t.stopRemain, schedIdx: t.schedIdx };
+        const keep = {
+          speed: t.speed,
+          dwell: t.dwell,
+          stopRemain: t.stopRemain,
+          schedIdx: t.schedIdx,
+          targetStation: t.targetStation,
+          airBrake: t.airBrake,
+        };
         // The head position from before the edit: the trail may no longer match the track.
         const at = t.lastPos ?? { x: 0, z: 0, hx: 1, hz: 0 };
         if (!this.replace(t, at.x, at.z, at.hx, at.hz)) {
@@ -200,6 +237,8 @@ export class Sim {
         t.dwell = keep.dwell;
         t.stopRemain = keep.stopRemain;
         t.schedIdx = keep.schedIdx;
+        t.airBrake = keep.airBrake;
+        if (keep.targetStation !== null && stationIds.has(keep.targetStation)) t.targetStation = keep.targetStation;
         if (t.ai) this.plan(t, false);
       } else if (t.route.some((p) => changed.has(p.seg))) {
         // Track ahead changed: plan again, but keep how the train is moving.
@@ -272,6 +311,7 @@ export class Sim {
     t.score = { ...s.score };
     t.damaged = s.damaged ?? false;
     t.restricted = s.restricted ?? false;
+    t.tripped = false;
     t.spadTripped = false;
     t.warnTripped = false;
     t.warning = null;
@@ -557,7 +597,7 @@ export class Sim {
       if (hazard.key !== t.lastWarnKey && (!t.warning || t.warning.key !== hazard.key)) {
         t.warning = { ...hazard, timer: WARN_ACK_SECONDS, acknowledged: false };
       }
-    } else if (t.warning?.acknowledged) {
+    } else if (t.warning) {
       t.warning = null;
     }
 
@@ -630,19 +670,20 @@ export class Sim {
   setConsist(t: Train, cars: Car[]): string | null {
     if (!cars.some((c) => VEHICLES[c.type].traction)) return 'A train needs at least one locomotive';
     if (t.speed > 0.3) return 'Stop the train before changing its vehicles';
-    const old = { cars: t.cars, trail: t.trail, headS: t.headS };
-    const keep = { dwell: t.dwell, schedIdx: t.schedIdx, target: t.targetStation };
+    const prev = this.captureState(t);
+    const oldCars = t.cars;
+    const keep = { dwell: t.dwell, schedIdx: t.schedIdx, target: t.targetStation, airBrake: t.airBrake };
     const h = t.trail[t.trail.length - 1];
     t.cars = cars;
     this.place(t, h.seg, t.headS, h.dir);
     if (this.touching(t)) {
-      t.cars = old.cars;
-      t.trail = old.trail;
-      t.headS = old.headS;
+      t.cars = oldCars;
+      this.restoreState(t, prev);
       return 'There is no room behind the train for a longer one';
     }
     t.dwell = keep.dwell;
     t.schedIdx = keep.schedIdx;
+    t.airBrake = keep.airBrake;
     // A train at a platform finishes its stop there; one that isn't heads on for the same stop.
     if (t.dwell > 0) t.targetStation = keep.target;
     else this.plan(t, false);
@@ -652,8 +693,11 @@ export class Sim {
   /** Puts a damaged train back on the track where it last stood at a platform, or where it is. */
   recover(t: Train) {
     const at = t.lastStop;
-    if (at && this.net.segs.has(at.seg))
+    if (at && this.net.segs.has(at.seg)) {
+      const prev = this.captureState(t);
       this.place(t, at.seg, Math.min(at.s, this.net.geom.get(at.seg)!.length), at.dir);
+      if (this.touching(t)) this.restoreState(t, prev);
+    }
     t.damaged = false;
     t.tripped = false;
     t.spadTripped = false;

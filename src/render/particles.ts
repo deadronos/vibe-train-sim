@@ -351,6 +351,10 @@ export class ParticleRenderer {
     scene.add(this.group);
   }
 
+  get weatherObject(): THREE.Object3D {
+    return this.weather.mesh;
+  }
+
   setEnabled(enabled: boolean) {
     if (this.enabled === enabled) return;
     this.enabled = enabled;

@@ -656,7 +656,10 @@ export class PropsRenderer {
     }
     for (const e of rec.entries) this.dirtyPools.add(e.poolKey);
     if (rec.lampPositions.length > 0) this.pointLightsDirty = true;
-    if (rec.stationId !== undefined) this.stationBoards.delete(rec.stationId);
+    if (rec.stationId !== undefined) {
+      this.stationBoards.get(rec.stationId)?.tex.dispose();
+      this.stationBoards.delete(rec.stationId);
+    }
     this.nodeRecords.delete(nid);
   }
 
@@ -935,7 +938,7 @@ export class PropsRenderer {
       emissiveIntensity: 0,
       side: THREE.DoubleSide,
     });
-    rec.owned.push(boardMat, tex);
+    rec.owned.push(boardMat);
     const board = new THREE.Mesh(this.boardGeo, boardMat);
     board.position.set(
       node.x + node.dx * 16 + rx * (offset + 0.2),

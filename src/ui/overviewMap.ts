@@ -47,6 +47,15 @@ export class OverviewMap {
     this.canvas.addEventListener('pointerdown', (e) => this.onDown(e));
     this.canvas.addEventListener('pointermove', (e) => this.onMove(e));
     this.canvas.addEventListener('pointerup', (e) => this.onUp(e));
+    this.canvas.addEventListener('pointercancel', () => {
+      this.drag = null;
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.open) {
+        this.toggle(false);
+        e.stopImmediatePropagation();
+      }
+    });
   }
 
   get open() {
@@ -70,6 +79,7 @@ export class OverviewMap {
       if (at && this.zoom > 1) {
         this.cx = at.x;
         this.cz = at.z;
+        this.clampView();
       }
       this.draw();
     }
@@ -282,6 +292,7 @@ export class OverviewMap {
   }
 
   private onDown(e: PointerEvent) {
+    if (!e.isPrimary || e.button !== 0) return;
     this.canvas.setPointerCapture(e.pointerId);
     const p = this.pointerPx(e);
     this.drag = { x: p.x, y: p.y, cx: this.cx, cz: this.cz, moved: false };
@@ -302,6 +313,7 @@ export class OverviewMap {
 
   /** A click picks a train to drive or, in the editor, moves the camera there. */
   private onUp(e: PointerEvent) {
+    if (!e.isPrimary || e.button !== 0) return;
     const drag = this.drag;
     this.drag = null;
     if (!drag || drag.moved) return;

@@ -239,15 +239,29 @@ export class Game {
     requestAnimationFrame(() => this.frame());
   }
 
+  private lastResizeW = 0;
+  private lastResizeH = 0;
+  private lastResizePR = 0;
+  private reflectionHidden: (THREE.Object3D | null)[] = [null, null];
+
   private resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    const pr = this.renderer.getPixelRatio();
+    const sizeChanged = w !== this.lastResizeW || h !== this.lastResizeH;
+    const prChanged = pr !== this.lastResizePR;
+    if (!sizeChanged && !prChanged) return;
+    this.lastResizeW = w;
+    this.lastResizeH = h;
+    this.lastResizePR = pr;
     this.renderer.setSize(w, h, false);
-    this.composer.setPixelRatio(this.renderer.getPixelRatio());
-    this.composer.setSize(w, h);
-    this.terrain?.resize(w, h);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    if (prChanged) this.composer.setPixelRatio(pr);
+    if (sizeChanged) {
+      this.composer.setSize(w, h);
+      this.terrain?.resize(w, h);
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   // ------------------------------------------------------------ world management
@@ -289,8 +303,13 @@ export class Game {
       }
       this.hud.onSimEvent(e);
     };
-    if (!this.terrain) this.terrain = new TerrainRenderer(this.scene, hf);
-    else this.terrain.setField(hf);
+    if (!this.terrain) {
+      this.terrain = new TerrainRenderer(this.scene, hf);
+      this.terrain.setPlanarReflections(!this.lowEffects);
+      this.terrain.resize(window.innerWidth, window.innerHeight);
+    } else {
+      this.terrain.setField(hf);
+    }
     this.track.clear();
     this.trainsR.clear();
     this.particles.clear();
@@ -308,6 +327,7 @@ export class Game {
     this.scatter.rebuild(hf, net);
     net.dirtyBounds = null;
     this.driven = null;
+    this.editor?.cancel();
     this.history.clear();
     this.hud.syncUndo();
   }
@@ -577,6 +597,7 @@ export class Game {
     this.scatter.markAllDirty();
     this.props.invalidate();
     this.scatterTimer = 0.01;
+    this.editor.cancel();
     this.editor.selected = null;
     this.hud.syncTrains();
     this.hud.syncEditor();
@@ -936,7 +957,9 @@ export class Game {
     this.updateAudio(dt, simDt > 0);
     this.hud.update();
     this.renderer.info.reset();
-    this.terrain.renderReflection(this.renderer, this.camera);
+    this.reflectionHidden[0] = this.particles.weatherObject;
+    this.reflectionHidden[1] = this.trainsR.cabObject;
+    this.terrain.renderReflection(this.renderer, this.camera, this.reflectionHidden);
     this.composer.render();
     this.hud.perf.update(this.renderer.info, dt);
     this.adaptQuality(dt);

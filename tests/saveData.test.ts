@@ -6,7 +6,7 @@ import { Network } from '../src/rail/network';
 import { Sim } from '../src/rail/sim';
 import { parseSave } from '../src/saveData';
 import type { SaveData } from '../src/saveData';
-import { Heightfield } from '../src/world/heightfield';
+import { GRID_SIZE, Heightfield, RES } from '../src/world/heightfield';
 
 function starterSave(): SaveData {
   const hf = new Heightfield('alpine', 1);
@@ -131,9 +131,35 @@ describe('parseSave', () => {
     ['exclusion bad bounds', (d: SaveData) => (d.exclusions = [{ minX: 10, minZ: 0, maxX: 5, maxZ: 5 }])],
     ['exclusion missing fields', (d: SaveData) => (d.exclusions = [{ x: 1, z: 2 } as never])],
     ['weather preset', (d: SaveData) => (d.weather = 'hurricane' as never)],
+    ['terrain edit at GRID_SIZE', (d: SaveData) => (d.edits = [GRID_SIZE, 1])],
+    ['duplicate station id', (d: SaveData) => d.net.stations.push({ ...d.net.stations[0] })],
+    [
+      'station id >= nextId',
+      (d: SaveData) => {
+        d.net.nextId = d.net.stations[0].id;
+      },
+    ],
+    [
+      'bad switch side key',
+      (d: SaveData) => {
+        d.net.nodes[0].sw['2'] = d.net.segs[0].id;
+      },
+    ],
+    [
+      'bad signal side key',
+      (d: SaveData) => {
+        d.net.nodes[0].signals['2'] = { hold: false };
+      },
+    ],
   ])('rejects a wrong %s', (_name, fn) => {
     const r = mutate(fn);
     expect(r).toEqual({ ok: false, reason: expect.stringMatching(/\S/) });
+  });
+
+  it('accepts terrain edits on the southern map edge up to GRID_SIZE - 1', () => {
+    const southEdgeIdx = (RES - 1) * (RES + 1) + (RES - 1);
+    const r = mutate((d) => (d.edits = [RES * RES, 2.5, southEdgeIdx, -1.5, GRID_SIZE - 1, 0.5]));
+    expect(r.ok).toBe(true);
   });
 
   it('accepts valid weather presets and optional omitted weather', () => {

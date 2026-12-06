@@ -27,10 +27,21 @@ export function clampCabFov(fov: number): number {
   return Math.max(CAB_FOV_MIN, Math.min(CAB_FOV_MAX, fov));
 }
 
+let reducedMotionMatchMedia: typeof window.matchMedia | null = null;
+let reducedMotionQuery: MediaQueryList | null = null;
+let reducedMotionValue = false;
+
 export function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    : false;
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  if (reducedMotionMatchMedia !== window.matchMedia || !reducedMotionQuery) {
+    reducedMotionMatchMedia = window.matchMedia;
+    reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    reducedMotionValue = reducedMotionQuery.matches;
+    reducedMotionQuery.addEventListener?.('change', (e) => {
+      reducedMotionValue = e.matches;
+    });
+  }
+  return reducedMotionValue;
 }
 
 export class CameraRig {
