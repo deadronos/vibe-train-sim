@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { anchorAt, ANCHOR_NODE, ANCHOR_SEG, buildTrackSegment, previewTrackPlan } from '../src/editor/trackPlan';
+import {
+  anchorAt,
+  ANCHOR_NODE,
+  ANCHOR_SEG,
+  buildTrackSegment,
+  clampSplit,
+  previewTrackPlan,
+} from '../src/editor/trackPlan';
 import { CROSSING_CLEARANCE, MAX_GRADE, MIN_RADIUS, Network } from '../src/rail/network';
 import { WATER_LEVEL } from '../src/world/heightfield';
 
@@ -130,5 +137,16 @@ describe('track planning and anchors', () => {
     const splitBuilt = buildTrackSegment(net, s1, s2, previewTrackPlan(net, s1, s2, false));
     expect(splitBuilt.ok).toBe(true);
     expect(net.segs.size).toBeGreaterThanOrEqual(4);
+  });
+
+  it('clamps split positions safely on short segments under 12 m', () => {
+    const net = new Network();
+    const a = net.addNode(0, 10, 0, 1, 0);
+    const b = net.addNode(8, 10, 0, 1, 0);
+    const seg = net.addSegment(a.id, 1, b.id, -1);
+    const s = clampSplit(net, seg.id, 2);
+    expect(s).toBeCloseTo(4, 3);
+    expect(s).toBeGreaterThan(0);
+    expect(s).toBeLessThan(net.geom.get(seg.id)!.length);
   });
 });

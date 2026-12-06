@@ -8,11 +8,7 @@ export class SelectTool implements EditorTool {
   private dragMoved = false;
 
   leave(ctx: EditorContext) {
-    if (this.dragging) {
-      this.dragging = false;
-      ctx.setControlsEnabled(true);
-    }
-    this.dragMoved = false;
+    if (this.dragging) this.up(ctx);
   }
 
   down(ctx: EditorContext, p: WorldPoint) {
@@ -48,7 +44,6 @@ export class SelectTool implements EditorTool {
     this.dragging = false;
     ctx.setControlsEnabled(true);
     if (this.dragMoved && ctx.selected !== null) ctx.refuseIfBroken(ctx.selected, 'Move');
-    else ctx.host.commitEdit({ scenery: true });
     this.dragMoved = false;
   }
 

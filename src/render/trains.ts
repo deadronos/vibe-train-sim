@@ -155,8 +155,6 @@ export class TrainRenderer {
   private look = new THREE.Vector3();
   private tmpPosA = new THREE.Vector3();
   private tmpPosB = new THREE.Vector3();
-  private tmpMidA = new THREE.Vector3();
-  private tmpMidB = new THREE.Vector3();
   private tmpAxisA = new THREE.Vector3();
   private tmpAxisB = new THREE.Vector3();
   private tmpEndA = new THREE.Vector3();
@@ -385,15 +383,22 @@ export class TrainRenderer {
     return { group, cars, beamGroup, signature: signature(t), orderFor: null, ordered: [] };
   }
 
+  private aliveIds = new Set<number>();
+
+  get cabObject(): THREE.Object3D | null {
+    return this.cabMesh;
+  }
+
   sync(sim: Sim, opts: TrainRenderOpts = {}) {
     if (this.cabBodyHidden) {
       this.cabBodyHidden.visible = true;
       this.cabBodyHidden = null;
     }
 
-    const alive = new Set(sim.trains.map((t) => t.id));
+    this.aliveIds.clear();
+    for (let i = 0; i < sim.trains.length; i++) this.aliveIds.add(sim.trains[i].id);
     for (const [id, v] of this.visuals) {
-      if (!alive.has(id)) {
+      if (!this.aliveIds.has(id)) {
         this.group.remove(v.group);
         this.visuals.delete(id);
       }
@@ -543,10 +548,6 @@ export class TrainRenderer {
         const prevLen = VEHICLES[t.cars[i - 1].type].length;
         const halfA = (prevLen - 1.0) * 0.5;
         const halfB = (len - 1.0) * 0.5;
-        const pp = sim.carPose(t, i - 1);
-        this.tmpMidA.set(pp.front.x, pp.front.y, pp.front.z);
-        this.tmpMidB.set(pp.rear.x, pp.rear.y, pp.rear.z);
-        this.tmpAxisA.subVectors(this.tmpMidA, this.tmpMidB).normalize();
         this.tmpAxisB.subVectors(this.tmpPosA, this.tmpPosB).normalize();
         const gangway = t.cars[i - 1].type === 'coach' && car.type === 'coach';
         const yOff = gangway ? 2.35 : 1.02;
@@ -563,6 +564,9 @@ export class TrainRenderer {
         co.updateMatrix();
         if (gangway) this.gangwayCount = pushMat(this.gangwayMats, this.gangwayCount, co.matrix);
         else this.couplerCount = pushMat(this.couplerMats, this.couplerCount, co.matrix);
+        this.tmpAxisA.copy(this.tmpAxisB);
+      } else {
+        this.tmpAxisA.subVectors(this.tmpPosA, this.tmpPosB).normalize();
       }
     }
   }

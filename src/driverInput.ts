@@ -58,8 +58,6 @@ export class DriverInput {
       const undoKey = (e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyZ' || e.code === 'KeyY');
       if (!gameKeyAllowed(undoKey ? { ...ctx, modifier: false } : ctx)) return;
       g.audio.unlock();
-      // Space is the brake; stop it also pressing a focused button.
-      if (activatesFocused(ctx)) e.preventDefault();
       if (undoKey && g.editing) {
         e.preventDefault();
         if (e.shiftKey || e.code === 'KeyY') g.redo();
@@ -80,6 +78,8 @@ export class DriverInput {
         return;
       }
       if (g.editing) return;
+      // Space is the brake; stop it also pressing a focused button.
+      if (activatesFocused(ctx)) e.preventDefault();
       if (g.rig.mode === 'free' && FREE_CAM_KEYS.has(e.code)) {
         g.rig.press(e.code);
         return;
@@ -123,7 +123,7 @@ export class DriverInput {
     });
     window.addEventListener('keyup', (e) => {
       // Browsers click a focused button on Space keyup, so stop that too.
-      if (gameKeyAllowed(keyContext(e)) && activatesFocused(keyContext(e))) e.preventDefault();
+      if (!g.editing && gameKeyAllowed(keyContext(e)) && activatesFocused(keyContext(e))) e.preventDefault();
       this.release(e.code);
       g.rig.release(e.code);
       if (e.code === 'KeyH') g.audio.horn(false);

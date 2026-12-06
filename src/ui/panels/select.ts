@@ -113,7 +113,10 @@ export const selectPanel: PanelFactory = (container, g, sync) => {
         g.net.markStationDirty(station.nodeId);
         g.net.version++;
       },
-      onChange: () => (lenPushed = false),
+      onChange: () => {
+        lenPushed = false;
+        g.commitEdit({ scenery: true });
+      },
     });
     updaters.push(() => {
       if (document.activeElement !== nameInput.input) nameInput.setValue(station.name);

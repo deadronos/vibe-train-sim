@@ -155,15 +155,26 @@ export function departureWait(net: Network, t: Train, clock: number) {
 /** Swaps the head and tail of a stopped train. */
 export function reverseTrain(net: Network, t: Train): boolean {
   if (t.speed > 0.3) return false;
-  const tail = behind(net, t, t.length);
-  const pieces: Piece[] = [];
-  let collecting = false;
-  for (let i = 0; i < t.trail.length; i++) {
-    if (t.trail[i].seg === tail.seg) collecting = true;
-    if (collecting) pieces.push(t.trail[i]);
+  let tailIdx = t.trail.length - 1;
+  let piece = t.trail[tailIdx];
+  let geo = net.geom.get(piece.seg)!;
+  let avail = piece.dir > 0 ? t.headS : geo.length - t.headS;
+  let rem = t.length;
+  while (rem > avail && tailIdx > 0) {
+    rem -= avail;
+    tailIdx--;
+    piece = t.trail[tailIdx];
+    geo = net.geom.get(piece.seg)!;
+    avail = geo.length;
+    if (rem <= avail) break;
   }
-  t.trail = (pieces.length ? pieces : t.trail).reverse().map((p) => ({ seg: p.seg, dir: -p.dir as Dir }));
-  t.headS = tail.s;
+  const baseS = tailIdx === t.trail.length - 1 ? t.headS : piece.dir > 0 ? geo.length : 0;
+  const tailS = baseS - piece.dir * rem;
+  t.trail = t.trail
+    .slice(tailIdx)
+    .reverse()
+    .map((p) => ({ seg: p.seg, dir: -p.dir as Dir }));
+  t.headS = Math.max(0, Math.min(geo.length, tailS));
   t.cars = t.cars.reverse().map((c) => ({ ...c, flip: !c.flip }));
   t.grants = [];
   t.route = [];

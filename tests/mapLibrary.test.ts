@@ -78,4 +78,24 @@ describe('map library', () => {
     store.removeItem(`vibe-train-sim/copy/${entry.id}`);
     expect(lib.load(entry).ok).toBe(false);
   });
+
+  it('removes orphaned copy data if writing the index fails on quota', () => {
+    const base = new MemoryStorage();
+    const store: Storage = {
+      get length() {
+        return base.length;
+      },
+      clear: () => base.clear(),
+      getItem: (k) => base.getItem(k),
+      key: (i) => base.key(i),
+      removeItem: (k) => base.removeItem(k),
+      setItem: (k, v) => {
+        if (k === 'vibe-train-sim/library') throw new DOMException('Quota exceeded', 'QuotaExceededError');
+        base.setItem(k, v);
+      },
+    };
+    const lib = new MapLibrary(store, clock());
+    expect(lib.saveCopy('Orphan', map(1)).ok).toBe(false);
+    expect(base.length).toBe(0);
+  });
 });

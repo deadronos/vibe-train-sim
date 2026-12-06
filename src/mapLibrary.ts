@@ -113,6 +113,7 @@ export class MapLibrary {
       this.writeIndex(index);
       return { ok: true };
     } catch {
+      if (!existing) this.removeQuietly(COPY_PREFIX + entry.id);
       return { ok: false, reason: FULL };
     }
   }
@@ -133,6 +134,7 @@ export class MapLibrary {
         this.writeIndex({ ...index, backups: [...backups, entry] });
         return true;
       } catch {
+        this.removeQuietly(BACKUP_PREFIX + entry.id);
         if (!backups.length) {
           this.writeIndexQuietly({ ...index, backups });
           return false;

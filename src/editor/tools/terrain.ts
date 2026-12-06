@@ -8,8 +8,7 @@ export class TerrainTool implements EditorTool {
   private strokeBounds: Bounds2D | null = null;
 
   leave(ctx: EditorContext) {
-    this.brushing = false;
-    this.strokeBounds = null;
+    if (this.brushing) this.up(ctx);
     ctx.hideRing();
   }
 

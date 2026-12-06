@@ -411,4 +411,118 @@ describe('station indexing and walkTrack', () => {
     expect(visited).toEqual([s1.id, s2.id]);
     expect(hit).toBeCloseTo(1000, 0);
   });
+
+  it('clears an unacknowledged cab warning once the hazard disappears instead of tripping protection', () => {
+    const net = new Network();
+    const a = net.addNode(0, 10, 0, 1, 0);
+    const b = net.addNode(400, 10, 0, 1, 0);
+    const c = net.addNode(800, 10, 0, 1, 0);
+    const d = net.addNode(1200, 10, 0, 1, 0);
+    const s1 = net.addSegment(a.id, 1, b.id, -1);
+    net.addSegment(b.id, 1, c.id, -1);
+    net.addSegment(c.id, 1, d.id, -1);
+    b.signals[1] = { hold: true };
+    c.signals[1] = { hold: false };
+
+    const sim = new Sim(net);
+    sim.strict = true;
+    const t = new Train(1, 'Manual', [
+      { type: 'loco_diesel', flip: false },
+      { type: 'coach', flip: false },
+    ]);
+    t.ai = false;
+    sim.trains.push(t);
+    sim.place(t, s1.id, 220, 1);
+    t.speed = 12;
+    sim.interlock();
+    sim.update(0.1);
+    expect(t.warning).not.toBeNull();
+    expect(t.warning!.acknowledged).toBe(false);
+
+    // Signal clears to green before the driver acknowledges.
+    b.signals[1].hold = false;
+    sim.interlock();
+    for (let i = 0; i < 60; i++) sim.update(0.1);
+    expect(t.warning).toBeNull();
+    expect(t.tripped).toBe(false);
+    expect(t.warnTripped).toBe(false);
+  });
+
+  it('rolls back full train state when setConsist does not fit', () => {
+    const net = new Network();
+    const a = net.addNode(0, 10, 0, 1, 0);
+    const b = net.addNode(300, 10, 0, 1, 0);
+    const s1 = net.addSegment(a.id, 1, b.id, -1);
+    const st = { id: net.id(), name: 'Bay', nodeId: b.id, platformSide: 1 as const, length: 120 };
+    net.stations.push(st);
+
+    const sim = new Sim(net);
+    const blocker = new Train(1, 'Blocker', [{ type: 'loco_diesel', flip: false }]);
+    const t = new Train(2, 'Target', [{ type: 'loco_diesel', flip: false }]);
+    sim.trains.push(blocker, t);
+    sim.place(blocker, s1.id, 160, 1);
+    sim.place(t, s1.id, 200, 1);
+    t.dwell = 15;
+    t.targetStation = st.id;
+    t.airBrake = 0.8;
+
+    const err = sim.setConsist(t, [
+      { type: 'loco_diesel', flip: false },
+      { type: 'coach', flip: false },
+      { type: 'coach', flip: false },
+      { type: 'coach', flip: false },
+    ]);
+    expect(err).not.toBeNull();
+    expect(t.dwell).toBe(15);
+    expect(t.targetStation).toBe(st.id);
+    expect(t.airBrake).toBeCloseTo(0.8, 5);
+  });
+
+  it('clamps headS when reversing on a short stub so restoreState succeeds', () => {
+    const net = new Network();
+    const a = net.addNode(0, 10, 0, 1, 0);
+    const b = net.addNode(30, 10, 0, 1, 0);
+    const s1 = net.addSegment(a.id, 1, b.id, -1);
+
+    const sim = new Sim(net);
+    const t = new Train(1, 'Long', [
+      { type: 'loco_diesel', flip: false },
+      { type: 'coach', flip: false },
+      { type: 'coach', flip: false },
+    ]);
+    sim.trains.push(t);
+    sim.place(t, s1.id, 25, 1);
+    expect(sim.reverse(t)).toBe(true);
+    const len = net.geom.get(t.trail[t.trail.length - 1].seg)!.length;
+    expect(t.headS).toBeGreaterThanOrEqual(0);
+    expect(t.headS).toBeLessThanOrEqual(len);
+    expect(sim.restoreState(t, sim.captureState(t))).toBe(true);
+  });
+
+  it('prunes deleted stations from train schedules in syncTrack', () => {
+    const net = new Network();
+    const a = net.addNode(0, 10, 0, 1, 0);
+    const b = net.addNode(300, 10, 0, 1, 0);
+    const s1 = net.addSegment(a.id, 1, b.id, -1);
+    const st1 = { id: net.id(), name: 'A', nodeId: a.id, platformSide: 1 as const, length: 120 };
+    const st2 = { id: net.id(), name: 'B', nodeId: b.id, platformSide: 1 as const, length: 120 };
+    net.stations.push(st1, st2);
+
+    const sim = new Sim(net);
+    const t = new Train(1, 'Runner', [{ type: 'loco_diesel', flip: false }]);
+    t.schedule = [st1.id, st2.id];
+    t.times = [3600, 7200];
+    t.arrivals = [null, 7100];
+    t.turns = [false, true];
+    t.schedIdx = 1;
+    sim.trains.push(t);
+    sim.place(t, s1.id, 100, 1);
+
+    net.stations = net.stations.filter((s) => s.id !== st1.id);
+    sim.syncTrack();
+    expect(t.schedule).toEqual([st2.id]);
+    expect(t.times).toEqual([7200]);
+    expect(t.turns).toEqual([true]);
+    expect(t.schedIdx).toBe(0);
+  });
 });

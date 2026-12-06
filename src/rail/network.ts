@@ -298,6 +298,8 @@ export function curveMinRadius(xs: ArrayLike<number>, zs: ArrayLike<number>, n: 
   return min;
 }
 
+const EMPTY_CROSSINGS: readonly Crossing[] = [];
+
 export class Network {
   nodes = new Map<number, RailNode>();
   segs = new Map<number, Segment>();
@@ -320,6 +322,7 @@ export class Network {
   private nextId = 1;
   private adj = new Map<number, { p: number[]; m: number[] }>();
   private crossingsCache: Crossing[] = [];
+  private crossingsBySeg = new Map<number, Crossing[]>();
   private crossingsVersion = -1;
   private stationByNode = new Map<number, Station>();
   private stationByIdMap = new Map<number, Station>();
@@ -516,13 +519,23 @@ export class Network {
   get crossings(): Crossing[] {
     if (this.crossingsVersion !== this.version) {
       this.crossingsCache = this.computeCrossings();
+      this.crossingsBySeg.clear();
+      for (const c of this.crossingsCache) {
+        let b1 = this.crossingsBySeg.get(c.seg1);
+        if (!b1) this.crossingsBySeg.set(c.seg1, (b1 = []));
+        b1.push(c);
+        let b2 = this.crossingsBySeg.get(c.seg2);
+        if (!b2) this.crossingsBySeg.set(c.seg2, (b2 = []));
+        b2.push(c);
+      }
       this.crossingsVersion = this.version;
     }
     return this.crossingsCache;
   }
 
-  crossingsOn(segId: number): Crossing[] {
-    return this.crossings.filter((c) => c.seg1 === segId || c.seg2 === segId);
+  crossingsOn(segId: number): readonly Crossing[] {
+    void this.crossings;
+    return this.crossingsBySeg.get(segId) ?? EMPTY_CROSSINGS;
   }
 
   private computeCrossings(): Crossing[] {

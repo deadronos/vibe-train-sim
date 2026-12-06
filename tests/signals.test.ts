@@ -347,4 +347,35 @@ describe('level crossings and interlocking', () => {
     expect(sim.aspects.get(keyOf(w1.id, 1))).toBe('red');
     expect(sim.indications.get(keyOf(w1.id, 1))!.callingOn).toBe(false);
   });
+
+  it('throws a facing junction signal to the AI route even when the switch points to an occupied branch', () => {
+    const net = new Network();
+    const n0 = net.addNode(0, 10, 0, 1, 0);
+    const n1 = net.addNode(300, 10, 0, 1, 0);
+    const n2a = net.addNode(600, 10, 0, 1, 0);
+    const n2b = net.addNode(600, 10, 80, 1, 0);
+    const approach = net.addSegment(n0.id, 1, n1.id, -1);
+    const straight = net.addSegment(n1.id, 1, n2a.id, -1);
+    const diverge = net.addSegment(n1.id, 1, n2b.id, -1);
+    // Signal sits directly on the facing junction node; switch starts pointing at the occupied straight branch.
+    n1.signals[1] = { hold: false, type: 'main' };
+    n1.sw[1] = straight.id;
+    const stDiv = { id: net.id(), name: 'Loop', nodeId: n2b.id, platformSide: 1 as const, length: 120 };
+    net.stations.push(stDiv);
+
+    const sim = new Sim(net);
+    const blocker = new Train(1, 'Blocker', SHUTTLE());
+    blocker.ai = false;
+    const runner = new Train(2, 'Runner', SHUTTLE());
+    runner.schedule = [stDiv.id];
+    sim.trains.push(blocker, runner);
+    sim.place(blocker, straight.id, 150, 1);
+    sim.place(runner, approach.id, 220, 1);
+    sim.plan(runner, false);
+    sim.interlock();
+
+    // Interlocking follows runner's planned diverging route instead of the occupied straight branch.
+    expect(n1.sw[1]).toBe(diverge.id);
+    expect(runner.grants).toContain(keyOf(n1.id, 1));
+  });
 });

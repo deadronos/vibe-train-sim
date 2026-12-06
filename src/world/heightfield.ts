@@ -6,6 +6,7 @@ export type Preset = 'alpine' | 'plains' | 'desert' | 'islands';
 
 export const WORLD_SIZE = 3200;
 export const RES = 512;
+export const GRID_SIZE = (RES + 1) * (RES + 1);
 export const WATER_LEVEL = 0;
 /** Gap between rail and ground above which the track becomes a bridge. */
 export const BRIDGE_GAP = 6.5;

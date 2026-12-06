@@ -39,6 +39,7 @@ export interface TrackPlan {
 
 export function clampSplit(net: Network, seg: number, s: number) {
   const L = net.geom.get(seg)!.length;
+  if (L <= 12) return L / 2;
   return Math.max(6, Math.min(L - 6, s));
 }
 

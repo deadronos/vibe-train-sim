@@ -303,11 +303,12 @@ export class ScatterRenderer {
       const r = this.regions[i];
       const dist = chunkXZDistance(camPos.x, camPos.z, r.minX, r.minZ, r.maxX, r.maxZ);
       const nextLod = selectLod(dist, r.lod, SCATTER_LOD_THRESHOLDS, SCATTER_LOD_HYSTERESIS);
+      const shadowRadius = r.inShadow ? SCATTER_SHADOW_RADIUS + 30 : SCATTER_SHADOW_RADIUS;
       const nextShadow =
         shadowFrustum !== null &&
         r.hasItems &&
         nextLod < 2 &&
-        chunkXZDistance(focusPos.x, focusPos.z, r.minX, r.minZ, r.maxX, r.maxZ) <= SCATTER_SHADOW_RADIUS &&
+        chunkXZDistance(focusPos.x, focusPos.z, r.minX, r.minZ, r.maxX, r.maxZ) <= shadowRadius &&
         shadowFrustum.intersectsBox(r.box);
       const wasPerRegion = r.lod === 0 || r.inShadow;
       const isPerRegion = nextLod === 0 || nextShadow;
@@ -327,6 +328,8 @@ export class ScatterRenderer {
           r.meshes[m].visible = true;
           r.meshes[m].castShadow = nextShadow;
         }
+      } else if (nextLod === 2 && r.meshes.length) {
+        this.clearRegionMeshes(r);
       } else if (wasPerRegion) {
         for (let m = 0; m < r.meshes.length; m++) r.meshes[m].visible = false;
       } else if (r.meshes.length && r.builtLod !== nextLod) {
